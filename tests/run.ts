@@ -25,7 +25,7 @@ import {
   truncateToWidth,
 } from "../src/sessions.js"
 import { resolveOptions } from "../src/options.js"
-import { build, defaultOutDir, GUI_BUNDLE, TUI_ENTRY } from "../scripts/build.js"
+import { build, defaultOutDir, GUI_MANIFEST, TUI_ENTRY } from "../scripts/build.js"
 import type { Project, SessionInfo } from "@opencode/client"
 
 let failures = 0
@@ -303,73 +303,82 @@ try {
   assert(emitted.includes("index.js"), "the build emits the server entry")
 
   const committed = await listFiles(defaultOutDir)
-  // dist/ also holds the Vite-built Desktop GUI bundle, which this script does
-  // not compile (it preserves it), so the expected set is emit + bundle.
-  const expected = [...emitted, GUI_BUNDLE].sort()
+  const expected = [...emitted].sort()
   assert(
     committed.join(",") === expected.join(","),
-    `dist/ holds exactly the built files plus the GUI bundle (${committed.length} vs ${expected.length})`,
+    `dist/ holds exactly the built files (${committed.length} vs ${expected.length})`,
   )
   for (const file of emitted) {
     const [fresh, onDisk] = await Promise.all([
       readFile(join(scratch, file), "utf8"),
       readFile(join(defaultOutDir, file), "utf8").catch(() => undefined),
     ])
-    assert(onDisk === fresh, `dist/${file} is up to date (run \`bun run build\`)`)
+    assert(onDisk === fresh, `dist/${file} is up to date (run \`npm run build\`)`)
   }
 } finally {
   await rm(scratch, { recursive: true, force: true })
 }
 
 console.log("package.gui")
-// The Desktop half is prebuilt into one CommonJS file so consumers need no
-// build step, and it may only require modules the GUI host provides.
+// The Desktop half is a plain CommonJS folder loaded directly from plugin.toml
+// by OpenCode Desktop 2.6+ with no compile step.
 const guiExport = manifest.exports?.["./gui-experimental"]
 assert(
-  guiExport === `./dist/${GUI_BUNDLE}`,
-  `exports["./gui-experimental"] points at the prebuilt bundle (${guiExport})`,
+  guiExport === `./${GUI_MANIFEST}`,
+  `exports["./gui-experimental"] points at the GUI manifest (${guiExport})`,
 )
-const bundle = await readFile(join(defaultOutDir, GUI_BUNDLE), "utf8")
-const required = [...new Set([...bundle.matchAll(/require\("([^"]+)"\)/g)].map((match) => match[1]!))].sort()
-const provided = new Set([
-  "@opencode/plugin/gui",
-  "@opencode/plugin/rpc",
-  "@opencode/plugin",
-  "@opencode/client",
-  "effect",
-  "solid-js",
-  "solid-js/web",
-])
-assert(required.length > 0, "the GUI bundle imports the host modules by name")
+assert(manifest.files?.includes("gui") === true, 'package "files" ships gui/')
+
+const guiDir = fileURLToPath(new URL("../gui", import.meta.url))
+const toml = await readFile(join(guiDir, "plugin.toml"), "utf8")
+assert(/^id\s*=\s*"session-explorer"/m.test(toml), "plugin.toml declares id = session-explorer")
+assert(/^name\s*=\s*"Session Explorer"/m.test(toml), "plugin.toml declares name")
+assert(/^version\s*=\s*"2\.0\.0"/m.test(toml), "plugin.toml declares version 2.0.0")
+assert(/^contract\s*=\s*"1\.\d+"/m.test(toml), "plugin.toml declares a 1.x contract version")
+assert(/^entry\s*=\s*"init\.js"/m.test(toml), "plugin.toml declares entry = init.js")
+assert(/capabilities\s*=\s*\[.*"server-write".*\]/m.test(toml), 'plugin.toml declares capability "server-write"')
+assert(/\[\[stores\]\][\s\S]*name\s*=\s*"prefs"/m.test(toml), 'plugin.toml declares the "prefs" store')
+
+const guiEntries = (await readdir(guiDir, { withFileTypes: true }))
+  .filter((entry) => entry.isFile() && entry.name.endsWith(".js"))
+  .map((entry) => entry.name)
+  .sort()
+assert(guiEntries.includes("init.js"), "gui/ contains init.js")
+
+const provided = new Set(["@opencode/plugin", "@opencode/ui", "@rune/signal"])
+const guiContents: string[] = []
+for (const file of guiEntries) {
+  const source = await readFile(join(guiDir, file), "utf8")
+  guiContents.push(source)
+  const required = [...new Set([...source.matchAll(/require\("([^"]+)"\)/g)].map((match) => match[1]!))]
+  for (const spec of required) {
+    if (spec.startsWith("./")) {
+      assert(spec.endsWith(".js"), `gui/${file} uses explicit .js extension for local require (${spec})`)
+      assert(guiEntries.includes(spec.slice(2)), `gui/${file} local require resolves inside gui/ (${spec})`)
+    } else {
+      assert(provided.has(spec), `gui/${file} requires only host-provided modules (${spec})`)
+    }
+  }
+  assert(!/require\("(node:|fs|path|os|child_process)"/.test(source), `gui/${file} does not pull Node built-ins`)
+  assert(!/\b(document|window)\./.test(source), `gui/${file} does not reference browser DOM globals`)
+}
+
+const initSource = await readFile(join(guiDir, "init.js"), "utf8")
 assert(
-  required.every((name) => provided.has(name)),
-  `the GUI bundle requires only provided modules (${required.join(", ")})`,
-)
-assert(!/require\("\.\.?\//.test(bundle), "the GUI bundle is self-contained (no relative requires)")
-assert(
-  !/[^a-zA-Z]require\("(node:|fs|path|os)"/.test(bundle),
-  "the GUI bundle does not pull Node built-ins",
-)
-assert(
-  bundle.includes("TitlebarItem") && bundle.includes("Command") && bundle.includes("Store"),
-  "the GUI bundle registers the titlebar item, the command and its store",
+  initSource.includes("AddDialog") && initSource.includes("AddTitlebarItem") && initSource.includes("AddCommand"),
+  "gui/init.js registers the dialog, titlebar item and command",
 )
 
-// The committed bundle must match the sources it was built from: every message
-// key the GUI asks for has to exist in the package's own catalog. A stale
-// bundle would ship copy that no longer exists in `src/`.
-const guiSources = await listFiles(fileURLToPath(new URL("../src/gui", import.meta.url)))
-const guiText = (
-  await Promise.all(
-    guiSources.map((file) => readFile(fileURLToPath(new URL(`../src/gui/${file}`, import.meta.url)), "utf8")),
-  )
-).join("\n")
-const usedKeys = [...new Set([...guiText.matchAll(/ctx\.t\(\s*"([^"]+)"/g)].map((match) => match[1]!))].sort()
+const enLocale = JSON.parse(await readFile(join(guiDir, "locales/en.json"), "utf8")) as Record<string, string>
+const guiText = guiContents.join("\n")
+const usedKeys = [
+  ...new Set([...guiText.matchAll(/(?:I18n\.T|\bt)\(\s*"([^"]+)"/g)].map((match) => match[1]!)),
+].sort()
 assert(usedKeys.length > 0, `found ${usedKeys.length} message keys used by the GUI`)
-const missingKeys = usedKeys.filter((key) => !bundle.includes(`"${key}"`))
+const missingKeys = usedKeys.filter((key) => !(key in enLocale))
 assert(
   missingKeys.length === 0,
-  `the committed GUI bundle contains every message key (missing: ${missingKeys.join(", ") || "none"}; rebuild with \`npm run build\`)`,
+  `gui/locales/en.json contains every message key (missing: ${missingKeys.join(", ") || "none"})`,
 )
 
 const compiledTui = await readFile(join(defaultOutDir, TUI_ENTRY), "utf8")

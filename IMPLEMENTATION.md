@@ -4,8 +4,20 @@ This document records how the Desktop half of Session Explorer was built, which
 host APIs were validated against the installed app, what was tested in the real
 application, and what remains unverified.
 
-Product: `opencode-session-explorer-desktop@0.2.0` (plugin id `session-explorer`).
-Target host: **OpenCode Desktop / opencode v2.3.2** on Windows 11.
+Product: `opencode-session-explorer-desktop@2.0.0` (plugin id `session-explorer`).
+Target host: **OpenCode Desktop / opencode v2.6.0+** (GUI contract `1.21`).
+
+> **v2.0.0 migration note:** OpenCode Desktop 2.6.0 replaced the 2.3.x
+> `@opencode/plugin/gui` Vite/Solid CJS bundle format with a plain-folder
+> CommonJS GUI plugin contract (`gui/plugin.toml` + `gui/init.js` +
+> `gui/locales/en.json` using `@opencode/plugin` and `@opencode/ui`). Package
+> version `2.0.0` exports `"./gui-experimental": "./gui/plugin.toml"`, removes
+> Vite and `dist/gui-experimental.cjs`, declares `capabilities = ["server-write"]`
+> for session archive/restore (`PATCH /api/session/{id}`) and RPC checks
+> (`Server.RpcAsync`), and keeps the server (`dist/index.js`) and TUI
+> (`dist/tui.js`) entries unchanged. Automated contract and unit tests pass on
+> Node 22; live visual verification in OpenCode Desktop 2.6.0 should be
+> performed after installing the package.
 
 ## 1. Upstream baseline
 
