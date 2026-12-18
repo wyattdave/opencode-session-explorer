@@ -1,0 +1,14 @@
+id = "session-explorer"
+name = "Session Explorer"
+version = "2.0.0"
+contract = "1.21"
+description = "Browse, search and reopen sessions across every project and connected server."
+entry = "init.js"
+capabilities = ["server-write"]
+authors = ["ypxcs (upstream)", "Session Explorer contributors"]
+homepage = "https://github.com/wyattdave/opencode-session-explorer#readme"
+license = "MIT"
+
+[[stores]]
+name = "prefs"
+scope = "global"

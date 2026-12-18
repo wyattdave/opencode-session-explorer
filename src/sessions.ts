@@ -74,9 +74,34 @@ export function projectLabel(directory: string): string {
 
 type BunGlobal = { Bun?: { stringWidth?: (text: string) => number } }
 
-/** Display width in terminal cells, with a code-point fallback outside Bun. */
+/** Fallback East Asian wide character width check when running outside Bun. */
+function charCellWidth(char: string): number {
+  const code = char.codePointAt(0) ?? 0
+  if (
+    (code >= 0x1100 && code <= 0x115f) ||
+    (code >= 0x2e80 && code <= 0x303e) ||
+    (code >= 0x3041 && code <= 0x33ff) ||
+    (code >= 0x3400 && code <= 0x4dbf) ||
+    (code >= 0x4e00 && code <= 0xa4cf) ||
+    (code >= 0xac00 && code <= 0xd7a3) ||
+    (code >= 0xf900 && code <= 0xfaff) ||
+    (code >= 0xfe10 && code <= 0xfe6f) ||
+    (code >= 0xff00 && code <= 0xff60) ||
+    (code >= 0xffe0 && code <= 0xffe6) ||
+    (code >= 0x20000 && code <= 0x3fffd)
+  ) {
+    return 2
+  }
+  return 1
+}
+
+/** Display width in terminal cells, with a wide-char fallback outside Bun. */
 function cellWidth(text: string): number {
-  return (globalThis as BunGlobal).Bun?.stringWidth?.(text) ?? Array.from(text).length
+  const bunWidth = (globalThis as BunGlobal).Bun?.stringWidth
+  if (bunWidth) return bunWidth(text)
+  let width = 0
+  for (const char of text) width += charCellWidth(char)
+  return width
 }
 
 /**

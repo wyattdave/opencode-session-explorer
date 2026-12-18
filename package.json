@@ -1,6 +1,6 @@
 {
   "name": "opencode-session-explorer-desktop",
-  "version": "0.2.0",
+  "version": "2.0.0",
   "description": "OpenCode V2 plugin: browse, search and reopen sessions across every project from a global Desktop dialog, plus the original TUI history panel.",
   "type": "module",
   "license": "MIT",
@@ -16,6 +16,7 @@
   },
   "files": [
     "dist",
+    "gui",
     "src",
     "README.md",
     "IMPLEMENTATION.md",
@@ -35,18 +36,17 @@
   "exports": {
     ".": "./dist/index.js",
     "./tui": "./dist/tui.js",
-    "./gui-experimental": "./dist/gui-experimental.cjs"
+    "./gui-experimental": "./gui/plugin.toml"
   },
   "scripts": {
-    "build": "vite build && bun run scripts/build.ts",
-    "dev": "vite build --watch",
+    "build": "node --import ./scripts/ts-loader.mjs scripts/build.ts",
     "typecheck": "tsc --noEmit",
-    "test": "bun run tests/run.ts && bun run tests/explorer.ts",
-    "audit": "bun audit",
+    "test": "node --import ./scripts/ts-loader.mjs tests/run.ts && node --import ./scripts/ts-loader.mjs tests/explorer.ts",
+    "audit": "npm audit",
     "prepublishOnly": "npm run build && npm run typecheck && npm test"
   },
   "dependencies": {
-    "@opencode/plugin": "2.3.2"
+    "@opencode/plugin": "2.6.0"
   },
   "peerDependencies": {
     "@opentui/core": "0.9.3",
@@ -56,16 +56,13 @@
   "devDependencies": {
     "@babel/core": "7.29.7",
     "@babel/preset-typescript": "7.27.1",
-    "@opencode/client": "2.3.2",
+    "@opencode/client": "2.6.0",
     "@opentui/core": "0.9.3",
     "@opentui/solid": "0.9.3",
     "@types/node": "24.10.0",
     "babel-preset-solid": "1.9.19",
-    "bun": "1.4.4",
     "effect": "4.1.0",
     "solid-js": "1.9.17",
-    "typescript": "5.9.3",
-    "vite": "7.3.7",
-    "vite-plugin-solid": "2.11.10"
+    "typescript": "5.9.3"
   }
 }

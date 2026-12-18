@@ -23,12 +23,21 @@ filesystem paths. Relevant reports include, but are not limited to:
 
 ## Exposed surface
 
-The plugin registers one RPC, `session-history.check`, which reports whether
-paths supplied by the caller exist (and are directories) on the server. It
-requires API authentication, returns no file contents and no directory
-listings, and is strictly less information than the server's own `fs.read`,
-`fs.list` and `fs.find` routes. Requests are deduplicated, capped at 1000
-directories, and checked with bounded concurrency.
+The server half registers two RPCs under `session-explorer`: `check` (which
+reports whether paths supplied by the caller exist and are directories on the
+server) and `settings` (which returns the plugin's configured options to the TUI
+half). Both require API authentication, return no file contents and no directory
+listings, and are strictly less information than the server's own `fs.read`,
+`fs.list` and `fs.find` routes. Directory check requests are deduplicated, capped
+at 1000 directories, and checked with bounded concurrency.
+
+The Desktop GUI half (`gui/plugin.toml`, contract `1.21`) declares only the
+`server-write` capability, which is required for `PATCH /api/session/{id}`
+(archive/restore) and `Server.RpcAsync("session-explorer", "check", ...)`. It
+does not request `process`, `network`, `workspace-write`, `terminal`, `secrets`,
+or `clipboard-read`. Only UI filter preferences are stored in the plugin's
+global `prefs` store; transcripts, credentials, and session caches are never
+written to disk.
 
 ## Supported versions
 

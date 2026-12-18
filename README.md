@@ -17,9 +17,10 @@ repository: [wyattdave/opencode-session-explorer](https://github.com/wyattdave/o
   `Cmd+Shift+H` on macOS). Both work on a cold-start home screen, with a draft,
   or with sessions open, and both call the same opener (no stacked dialogs, no
   DOM injection).
-- **Native modal.** Built from `ctx.dialogs.open` + `ctx.ui`, large and
-  responsive, search field focused on open, keyboard navigation, Enter to open,
-  Escape to close, labelled listbox semantics for screen readers.
+- **Native modal.** Built with OpenCode 2.6's native `@opencode/ui` dialog
+  primitives (`ctx.AddDialog`, `ui.virtualList`, `ui.field`, `ui.select`), large
+  and responsive, search field focused on open, keyboard navigation, Enter to
+  open, Escape to close, and semantic theme tokens for light and dark modes.
 - **Complete metadata index.** Every root session on every connected server,
   archived and unarchived, fetched with cursor pagination (no fixed history cap)
   and searched client-side across title, project, directory, subpath, session ID
@@ -43,11 +44,13 @@ defaults. `limit` only caps the TUI panel and never the Desktop list.
 
 ## Installation
 
-Requires **OpenCode V2**. Desktop support was tested with OpenCode Desktop
-**2.3.2** on Windows 11 (see [Version support](#version-support)).
+Requires **OpenCode V2 (2.6.0+)** for Desktop GUI support (contract `1.21`).
+Version `2.0.0` migrates the Desktop half from the legacy 2.3.x Vite/Solid
+bundle to OpenCode 2.6's native plain-folder CommonJS GUI plugin format
+(`./gui/plugin.toml`). See [Version support](#version-support).
 
 The package is published to npm as `opencode-session-explorer-desktop` and ships
-a prebuilt `dist/`, so consumers never run a build step.
+both `gui/` and a prebuilt `dist/`, so consumers never run a build step.
 
 ### From npm
 
@@ -74,7 +77,7 @@ Useful before a release or when testing local changes.
 # Somewhere outside the source tree, e.g. the plugins folder:
 mkdir -p ~/.config/opencode/plugins/opencode-session-explorer
 cd ~/.config/opencode/plugins/opencode-session-explorer
-npm install /path/to/opencode-session-explorer-desktop-0.2.0.tgz
+npm install /path/to/opencode-session-explorer-desktop-2.0.0.tgz
 ```
 
 Then add the installed package to `~/.config/opencode/opencode.jsonc`, merging it
@@ -224,16 +227,19 @@ For "open in a new tab" in the TUI, enable session tabs in `cli.json`:
 
 | Component | Version |
 | --- | --- |
-| Minimum and maximum tested host | OpenCode Desktop **2.3.2** (Windows 11, 2304×1536) |
-| `@opencode/plugin` (host API used by the GUI entry) | 2.3.2 |
-| `@opencode/client` | 2.3.2 |
+| Package version | `2.0.0` |
+| Target host | OpenCode Desktop **2.6.0+** (GUI plugin contract `1.21`) |
+| `@opencode/plugin` | `2.6.0` |
+| `@opencode/client` | `2.6.0` |
 | TUI peers | `@opentui/core` 0.9.3, `@opentui/solid` 0.9.3, `solid-js` 1.9.17 |
 
-The Desktop plugin API is experimental: the GUI entry is published as
-`./gui-experimental` and the host loads it as a prebuilt CJS bundle. Other host
-versions have not been tested. On a host that marks the server incompatible, the
-dialog lists it as incompatible and keeps working for compatible servers; it
-never shows a failure as an empty archive.
+The Desktop GUI entry is published via `./gui-experimental` pointing at
+`./gui/plugin.toml`, a plain CommonJS folder (`init.js`, local modules, and
+`locales/en.json`) loaded directly by OpenCode Desktop 2.6+ with no compile
+step. Older 2.3.x hosts that expected a prebuilt CJS bundle are supported by
+`opencode-session-explorer-desktop@0.2.0`. On a host that marks a server
+incompatible, the dialog lists it as incompatible and keeps working for
+compatible servers; it never shows a failure as an empty archive.
 
 ## Troubleshooting
 
@@ -257,36 +263,27 @@ never shows a failure as an empty archive.
 ## Development
 
 ```sh
-npm install          # or: bun install
-npm run build        # Vite GUI bundle + the babel server/TUI build
+npm install
+npm run build        # Babel server/TUI build into dist/
 npm run typecheck    # tsc --noEmit
-npm test             # packaging/contract suite + pure explorer suite
-npm run dev          # rebuild the GUI bundle on change
+npm test             # packaging/contract suite + explorer/service suite
 ```
 
-`npm run build` runs `vite build` (GUI → `dist/gui-experimental.cjs`) and then
-`scripts/build.ts` (server/TUI → `dist/*.js`, `.cjs` preserved). `dist/` is
+`npm run build` compiles `src/**` (server + TUI) into `dist/*.js`. The Desktop
+GUI lives in `gui/` as plain CommonJS modules loaded directly by OpenCode
+Desktop 2.6+ from `gui/plugin.toml` with no bundler or compile step. `dist/` is
 committed on purpose: package installs get no build step.
 
-### Why the entries are prebuilt
+### Why the server/TUI entries are prebuilt
 
 OpenCode compiles plugin JSX through OpenTUI's Bun plugin, but that plugin skips
 anything under `node_modules`, which is where package installs land. Bun's own
 JSX transform then targets `@opentui/solid/jsx-runtime`, a static runtime: props
 become plain values, and a signal read happens once at mount, leaving the panel
-stale. `bun run build` therefore precompiles `src/**` with the transform OpenCode
+stale. `npm run build` therefore precompiles `src/**` with the transform OpenCode
 would have applied (`babel-preset-solid`, `moduleName: "@opentui/solid"`,
 `generate: "universal"`), and the compiled entry imports `@opentui/solid` and
 `solid-js` by bare name so the host rewrites them to its own runtime.
-
-The Desktop bundle is built with the official preset:
-
-```ts
-import { defineConfig } from "vite"
-import { gui } from "@opencode/plugin/gui/vite"
-
-export default defineConfig({ plugins: [gui()] })
-```
 
 ### Releasing
 
